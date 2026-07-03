@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 const Navbar = ({ 
   searchTerm, 
@@ -9,8 +9,34 @@ const Navbar = ({
   isLoggedIn,
   currentUser,
   handleLogout,
-  cartCount
+  cartCount,
+  isAdmin
 }) => {
+  const location = useLocation();
+  
+  // Check if user is on admin page
+  const isAdminPage = location.pathname.startsWith('/admin');
+
+  // If on admin page, show admin navbar ONLY
+  if (isAdminPage) {
+    return (
+      <header className="admin-navbar">
+        <div className="admin-navbar-inner">
+          <Link to="/admin/dashboard" className="admin-navbar-logo">
+            🛍️ FashionHub <span>Admin</span>
+          </Link>
+          <div className="admin-navbar-user">
+            <span>👋 {currentUser?.name || currentUser?.firstName || 'Admin'}</span>
+            <button onClick={handleLogout} className="admin-navbar-logout">
+              Logout
+            </button>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
+  // Regular user navbar
   return (
     <header className="header">
       <nav className="navbar">
@@ -29,6 +55,13 @@ const Navbar = ({
               Products
             </Link>
           </li>
+          {isLoggedIn && !isAdmin && (
+            <li>
+              <Link to="/dashboard" className="nav-link">
+                📊 Dashboard
+              </Link>
+            </li>
+          )}
         </ul>
         
         <form className="search-bar" onSubmit={handleSearch}>
@@ -44,7 +77,13 @@ const Navbar = ({
         <div className="auth-buttons">
           {isLoggedIn ? (
             <div className="user-info">
-              <span>👋 {currentUser?.name}</span>
+              <span>👋 {currentUser?.name || currentUser?.firstName || 'User'}</span>
+              {isAdmin && (
+                <Link to="/admin/dashboard" className="admin-link">
+                  👑 Admin
+                </Link>
+              )}
+              <Link to="/orders" className="orders-link">📋 Orders</Link>
               <button onClick={handleLogout} className="logout-btn">Logout</button>
             </div>
           ) : (
@@ -53,7 +92,9 @@ const Navbar = ({
               <Link to="/register" className="register-nav-btn">Register</Link>
             </>
           )}
-          <span className="cart-icon">🛒 <sup>{cartCount}</sup></span>
+          <Link to="/cart" className="cart-icon">
+            🛒 <sup>{cartCount}</sup>
+          </Link>
         </div>
       </nav>
     </header>

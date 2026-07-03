@@ -5,48 +5,32 @@ export const useAuth = () => {
   const [currentUser, setCurrentUser] = useState(null);
 
   useEffect(() => {
-    const savedUser = localStorage.getItem('fashionHubUser');
-    if (savedUser) {
+    const token = localStorage.getItem('token');
+    const user = localStorage.getItem('user');
+    
+    if (token && user) {
       setIsLoggedIn(true);
-      setCurrentUser(JSON.parse(savedUser));
+      setCurrentUser(JSON.parse(user));
     }
   }, []);
 
-  const login = (email, password) => {
-    const users = JSON.parse(localStorage.getItem('users') || '[]');
-    const user = users.find(u => u.email === email && u.password === password);
-    
-    if (user) {
-      const userData = { name: user.firstName + ' ' + user.lastName, email: user.email };
-      setIsLoggedIn(true);
-      setCurrentUser(userData);
-      localStorage.setItem('fashionHubUser', JSON.stringify(userData));
-      return { success: true };
-    }
-    return { success: false, message: 'Invalid email or password' };
-  };
-
-  const register = (userData) => {
-    const users = JSON.parse(localStorage.getItem('users') || '[]');
-    if (users.find(u => u.email === userData.email)) {
-      return { success: false, message: 'Email already registered' };
-    }
-    
-    users.push(userData);
-    localStorage.setItem('users', JSON.stringify(users));
-    
-    const userInfo = { name: userData.firstName + ' ' + userData.lastName, email: userData.email };
+  const login = (userData) => {
     setIsLoggedIn(true);
-    setCurrentUser(userInfo);
-    localStorage.setItem('fashionHubUser', JSON.stringify(userInfo));
-    
-    return { success: true };
+    setCurrentUser(userData);
+    localStorage.setItem('user', JSON.stringify(userData));
   };
 
   const logout = () => {
     setIsLoggedIn(false);
     setCurrentUser(null);
-    localStorage.removeItem('fashionHubUser');
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    localStorage.removeItem('adminToken');
+    localStorage.removeItem('adminUser');
+  };
+
+  const register = (userData) => {
+    return { success: true };
   };
 
   return { isLoggedIn, currentUser, login, register, logout };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Routes, Route, useNavigate } from 'react-router-dom';
 import './styles/App.css';
 
@@ -12,6 +12,10 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Products from './pages/Products';
+import Cart from './pages/Cart';
+import Orders from './pages/Orders';
+import AdminDashboard from './pages/AdminDashboard';
+import UserDashboard from './pages/UserDashboard';
 
 function App() {
   const [cart, setCart] = useState([]);
@@ -19,19 +23,42 @@ function App() {
   const [searchResults, setSearchResults] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
   const navigate = useNavigate();
   
   const { isLoggedIn, currentUser, login, register, logout } = useAuth();
 
-  const addToCart = (product) => {
-    if (!isLoggedIn) {
+  useEffect(() => {
+    console.log('🔄 App - isLoggedIn:', isLoggedIn);
+    console.log('🔄 App - currentUser:', currentUser);
+    console.log('🔄 App - isAdmin:', isAdmin);
+  }, [isLoggedIn, currentUser, isAdmin]);
+
+  const addToCart = (product, quantity = 1) => {
+    const token = localStorage.getItem('token');
+    
+    if (!token || !isLoggedIn) {
       setErrorMessage('Please login first to add items to cart!');
       navigate('/login');
       setTimeout(() => setErrorMessage(''), 3000);
       return;
     }
-    setCart([...cart, product]);
-    setSuccessMessage(`${product.name} added to cart!`);
+
+    const existingItem = cart.find(item => item.id === product.id);
+    
+    if (existingItem) {
+      const updatedCart = cart.map(item =>
+        item.id === product.id
+          ? { ...item, quantity: item.quantity + quantity }
+          : item
+      );
+      setCart(updatedCart);
+      setSuccessMessage(`${product.name} quantity updated!`);
+    } else {
+      setCart([...cart, { ...product, quantity: quantity }]);
+      setSuccessMessage(`${quantity} × ${product.name} added to cart!`);
+    }
+    
     setTimeout(() => setSuccessMessage(''), 3000);
   };
 
@@ -54,14 +81,16 @@ function App() {
     setSearchResults(null);
   };
 
-  const handleLogin = (email, password) => {
-    const result = login(email, password);
-    if (result.success) {
+  const handleLogin = (userData) => {
+    login(userData);
+    
+    if (userData.isAdmin) {
+      setIsAdmin(true);
+      setSuccessMessage('Welcome Admin!');
+    } else {
       setSuccessMessage('Login successful!');
-      setTimeout(() => setSuccessMessage(''), 3000);
-      navigate('/');
     }
-    return result;
+    setTimeout(() => setSuccessMessage(''), 3000);
   };
 
   const handleRegister = (userData) => {
@@ -69,13 +98,14 @@ function App() {
     if (result.success) {
       setSuccessMessage('Registration successful!');
       setTimeout(() => setSuccessMessage(''), 3000);
-      navigate('/');
+      navigate('/login');
     }
     return result;
   };
 
   const handleLogout = () => {
     logout();
+    setIsAdmin(false);
     setCart([]);
     setSuccessMessage('Logged out successfully');
     setTimeout(() => setSuccessMessage(''), 3000);
@@ -93,6 +123,7 @@ function App() {
         currentUser={currentUser}
         handleLogout={handleLogout}
         cartCount={cart.length}
+        isAdmin={isAdmin}
       />
 
       <Messages
@@ -115,11 +146,26 @@ function App() {
           />
         } />
         <Route path="/login" element={
-          <Login onLogin={handleLogin} />
+          <Login 
+            onLogin={handleLogin}
+            setIsAdmin={setIsAdmin}
+          />
         } />
         <Route path="/register" element={
-          <Register onRegister={handleRegister} />
+          <Register 
+            onRegister={handleRegister}
+          />
         } />
+        <Route path="/cart" element={
+          <Cart 
+            cart={cart} 
+            setCart={setCart} 
+            isLoggedIn={isLoggedIn} 
+          />
+        } />
+        <Route path="/orders" element={<Orders />} />
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
+        <Route path="/dashboard" element={<UserDashboard />} />
       </Routes>
 
       <Footer />
