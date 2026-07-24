@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Routes, Route, useNavigate } from 'react-router-dom';
 import './styles/App.css';
 
-import { products } from './data/products';
 import { useAuth } from './hooks/useAuth';
+import { searchProducts } from './services/api';
 
 import Navbar from './components/common/Navbar';
 import Footer from './components/common/Footer';
@@ -16,6 +16,8 @@ import Cart from './pages/Cart';
 import Orders from './pages/Orders';
 import AdminDashboard from './pages/AdminDashboard';
 import UserDashboard from './pages/UserDashboard';
+import PaymentSuccess from './pages/PaymentSuccess';  // ✅ ADD THIS
+import PaymentFailure from './pages/PaymentFailure';  // ✅ ADD THIS
 
 function App() {
   const [cart, setCart] = useState([]);
@@ -62,18 +64,20 @@ function App() {
     setTimeout(() => setSuccessMessage(''), 3000);
   };
 
-  const handleSearch = (e) => {
+  const handleSearch = async (e) => {
     e.preventDefault();
     if (!searchTerm.trim()) {
       setSearchResults(null);
       return;
     }
-    const results = products.filter(product => 
-      product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      product.category.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-    setSearchResults(results);
-    navigate('/products');
+    
+    try {
+      const results = await searchProducts(searchTerm);
+      setSearchResults(results);
+      navigate('/products');
+    } catch (error) {
+      console.error('Search error:', error);
+    }
   };
 
   const clearSearch = () => {
@@ -134,11 +138,10 @@ function App() {
       />
 
       <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/home" element={<Home />} />
+        <Route path="/" element={<Home addToCart={addToCart} />} />
+        <Route path="/home" element={<Home addToCart={addToCart} />} />
         <Route path="/products" element={
           <Products
-            products={products}
             addToCart={addToCart}
             searchTerm={searchTerm}
             searchResults={searchResults}
@@ -166,6 +169,10 @@ function App() {
         <Route path="/orders" element={<Orders />} />
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route path="/dashboard" element={<UserDashboard />} />
+        
+        {/* ✅ ADD THESE PAYMENT ROUTES */}
+        <Route path="/payment-success" element={<PaymentSuccess />} />
+        <Route path="/payment-failure" element={<PaymentFailure />} />
       </Routes>
 
       <Footer />

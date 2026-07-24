@@ -1,7 +1,5 @@
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../config/database');
-const Order = require('./Order');
-const Product = require('./Product');
 
 const OrderItem = sequelize.define('OrderItem', {
     id: {
@@ -19,7 +17,8 @@ const OrderItem = sequelize.define('OrderItem', {
     },
     quantity: {
         type: DataTypes.INTEGER,
-        allowNull: false
+        allowNull: false,
+        defaultValue: 1
     },
     price: {
         type: DataTypes.DECIMAL(10, 2),
@@ -28,27 +27,6 @@ const OrderItem = sequelize.define('OrderItem', {
 }, {
     tableName: 'order_items',
     timestamps: true
-});
-
-// ✅ CORRECT ASSOCIATIONS WITH ALIASES
-OrderItem.belongsTo(Order, { 
-    foreignKey: 'orderId', 
-    as: 'Order' 
-});
-
-Order.hasMany(OrderItem, { 
-    foreignKey: 'orderId', 
-    as: 'OrderItems' 
-});
-
-OrderItem.belongsTo(Product, { 
-    foreignKey: 'productId', 
-    as: 'Product' 
-});
-
-Product.hasMany(OrderItem, { 
-    foreignKey: 'productId', 
-    as: 'OrderItems' 
 });
 
 module.exports = OrderItem;

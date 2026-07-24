@@ -53,22 +53,13 @@ const UserDashboard = () => {
   };
 
   if (loading) {
-    return (
-      <div style={{ textAlign: 'center', padding: '50px' }}>
-        Loading Dashboard...
-      </div>
-    );
+    return <div style={{ textAlign: 'center', padding: '50px' }}>Loading Dashboard...</div>;
   }
 
   if (!user) {
-    return (
-      <div style={{ textAlign: 'center', padding: '50px' }}>
-        User not found. Please login again.
-      </div>
-    );
+    return <div style={{ textAlign: 'center', padding: '50px' }}>User not found. Please login again.</div>;
   }
 
-  // ✅ FIX: Calculate stats with parseFloat
   const totalOrders = orders.length;
   const totalSpent = orders.reduce((sum, order) => {
     const amount = parseFloat(order.totalAmount) || 0;
@@ -185,7 +176,6 @@ const UserDashboard = () => {
       {/* PROFILE TAB */}
       {activeTab === 'profile' && (
         <>
-          {/* Stats Cards */}
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(3, 1fr)',
@@ -226,7 +216,6 @@ const UserDashboard = () => {
             </div>
           </div>
 
-          {/* Profile Details */}
           <div style={{
             background: 'white',
             padding: '25px',
@@ -382,4 +371,4 @@ const UserDashboard = () => {
   );
 };
 
-export default UserDashboard;
+export default UserDashboard; 

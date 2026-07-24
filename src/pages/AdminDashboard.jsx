@@ -1,25 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { getCategories } from '../services/api';
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
+  const [filteredUsers, setFilteredUsers] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddProduct, setShowAddProduct] = useState(false);
-  const [showAddCategory, setShowAddCategory] = useState(false);
-  const [newCategory, setNewCategory] = useState('');
-  const [categories, setCategories] = useState(['HANDBAGS', 'WATCHES', 'GLASSES']);
+  const [showEditProduct, setShowEditProduct] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+  
+  // ✅ Search and Filter States for Users
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterType, setFilterType] = useState('all');
+  const [showInactive, setShowInactive] = useState(false);
+  
   const [formData, setFormData] = useState({
     name: '',
-    category: 'HANDBAGS',
+    category: '',
     price: '',
     image: '',
     description: '',
-    stock: ''
+    stock: '',
+    imageFile: null
   });
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
@@ -34,31 +44,34 @@ const AdminDashboard = () => {
     fetchAllData();
   }, []);
 
+  useEffect(() => {
+    filterUsers();
+  }, [users, searchTerm, filterType, showInactive, orders]);
+
   const fetchAllData = async () => {
     try {
       const token = localStorage.getItem('adminToken');
       
-      // Fetch stats
       const statsRes = await axios.get('http://localhost:5000/api/admin/stats', {
         headers: { Authorization: `Bearer ${token}` }
       });
       setStats(statsRes.data.data);
 
-      // Fetch users
       const usersRes = await axios.get('http://localhost:5000/api/admin/users', {
         headers: { Authorization: `Bearer ${token}` }
       });
       setUsers(usersRes.data.data);
 
-      // Fetch products
       const productsRes = await axios.get('http://localhost:5000/api/products');
       setProducts(productsRes.data.data);
 
-      // Fetch orders
       const ordersRes = await axios.get('http://localhost:5000/api/admin/orders', {
         headers: { Authorization: `Bearer ${token}` }
       });
       setOrders(ordersRes.data.data);
+
+      const categoriesData = await getCategories();
+      setCategories(categoriesData);
 
       setLoading(false);
     } catch (error) {
@@ -67,6 +80,75 @@ const AdminDashboard = () => {
         navigate('/login');
       }
       setLoading(false);
+    }
+  };
+
+  const filterUsers = () => {
+    let filtered = [...users];
+
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase().trim();
+      filtered = filtered.filter(user =>
+        user.firstName?.toLowerCase().includes(term) ||
+        user.lastName?.toLowerCase().includes(term) ||
+        user.email?.toLowerCase().includes(term) ||
+        user.phone?.includes(term) ||
+        user.city?.toLowerCase().includes(term)
+      );
+    }
+
+    if (filterType === 'admin') {
+      filtered = filtered.filter(user => user.isAdmin === true);
+    } else if (filterType === 'user') {
+      filtered = filtered.filter(user => user.isAdmin === false);
+    }
+
+    if (showInactive) {
+      filtered = filtered.filter(user => {
+        const hasOrders = orders.some(order => order.userId === user.id);
+        return !hasOrders;
+      });
+    }
+
+    setFilteredUsers(filtered);
+  };
+
+  const handleDeleteUser = async (userId) => {
+    const user = users.find(u => u.id === userId);
+    if (!user) return;
+
+    const hasOrders = orders.some(order => order.userId === userId);
+    if (hasOrders) {
+      setMessage(`❌ Cannot delete ${user.firstName} ${user.lastName} - they have placed orders`);
+      setMessageType('error');
+      setTimeout(() => setMessage(''), 4000);
+      return;
+    }
+
+    if (!window.confirm(`⚠️ Are you sure you want to delete user: ${user.firstName} ${user.lastName}?`)) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('adminToken');
+      await axios.delete(`http://localhost:5000/api/admin/users/${userId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      setMessage(`✅ User ${user.firstName} ${user.lastName} deleted successfully!`);
+      setMessageType('success');
+      
+      const usersRes = await axios.get('http://localhost:5000/api/admin/users', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setUsers(usersRes.data.data);
+      
+      setTimeout(() => setMessage(''), 3000);
+    } catch (error) {
+      console.error('Delete user error:', error);
+      setMessage(`❌ Failed to delete user: ${error.response?.data?.message || 'Unknown error'}`);
+      setMessageType('error');
+      setTimeout(() => setMessage(''), 4000);
     }
   };
 
@@ -82,42 +164,148 @@ const AdminDashboard = () => {
     });
   };
 
-  const handleAddCategory = () => {
-    if (!newCategory.trim()) {
-      setMessage('❌ Please enter a category name');
-      setMessageType('error');
-      setTimeout(() => setMessage(''), 3000);
-      return;
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setMessage('❌ Image too large. Max 5MB allowed.');
+        setMessageType('error');
+        setTimeout(() => setMessage(''), 3000);
+        return;
+      }
+      
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const img = new Image();
+        img.src = reader.result;
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX_SIZE = 300;
+          let width = img.width;
+          let height = img.height;
+          
+          if (width > height) {
+            if (width > MAX_SIZE) {
+              height *= MAX_SIZE / width;
+              width = MAX_SIZE;
+            }
+          } else {
+            if (height > MAX_SIZE) {
+              width *= MAX_SIZE / height;
+              height = MAX_SIZE;
+            }
+          }
+          
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          
+          setImagePreview(canvas.toDataURL('image/jpeg', 0.7));
+          setFormData({ ...formData, imageFile: file });
+        };
+      };
+      reader.readAsDataURL(file);
     }
-    
-    const upperCategory = newCategory.toUpperCase().trim();
-    if (categories.includes(upperCategory)) {
-      setMessage('❌ Category already exists');
-      setMessageType('error');
-      setTimeout(() => setMessage(''), 3000);
-      return;
-    }
-    
-    setCategories([...categories, upperCategory]);
-    setFormData({ ...formData, category: upperCategory });
-    setNewCategory('');
-    setShowAddCategory(false);
-    setMessage('✅ Category added successfully!');
-    setMessageType('success');
-    setTimeout(() => setMessage(''), 3000);
   };
 
   const handleAddProduct = async (e) => {
     e.preventDefault();
+    
+    if (!formData.name.trim()) {
+      setMessage('❌ Please enter product name');
+      setMessageType('error');
+      setTimeout(() => setMessage(''), 3000);
+      return;
+    }
+    
     try {
       const token = localStorage.getItem('adminToken');
+      
+      if (!token) {
+        setMessage('❌ Please login again');
+        setMessageType('error');
+        navigate('/login');
+        setTimeout(() => setMessage(''), 3000);
+        return;
+      }
+      
+      const formDataToSend = new FormData();
+      formDataToSend.append('name', formData.name);
+      formDataToSend.append('category', formData.category);
+      formDataToSend.append('price', formData.price);
+      formDataToSend.append('description', formData.description || 'No description');
+      formDataToSend.append('stock', formData.stock || 10);
+      
+      if (formData.imageFile) {
+        formDataToSend.append('imageFile', formData.imageFile);
+      } else if (formData.image) {
+        formDataToSend.append('image', formData.image);
+      }
+      
       const response = await axios.post(
         'http://localhost:5000/api/products',
+        formDataToSend,
+        {
+          headers: { 
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'multipart/form-data'
+          }
+        }
+      );
+
+      if (response.data.success) {
+        setMessage('✅ Product added successfully!');
+        setMessageType('success');
+        setFormData({
+          name: '',
+          category: categories.length > 0 ? categories[0].name : 'HANDBAGS',
+          price: '',
+          image: '',
+          description: '',
+          stock: '',
+          imageFile: null
+        });
+        setImagePreview('');
+        setShowAddProduct(false);
+        fetchAllData();
+        setTimeout(() => setMessage(''), 3000);
+      }
+    } catch (error) {
+      console.error('Error adding product:', error);
+      setMessage('❌ Failed to add product');
+      setMessageType('error');
+      setTimeout(() => setMessage(''), 3000);
+    }
+  };
+
+  const handleEditClick = (product) => {
+    setEditingProduct(product);
+    setFormData({
+      name: product.name,
+      category: product.category,
+      price: product.price,
+      image: product.image,
+      description: product.description,
+      stock: product.stock,
+      imageFile: null
+    });
+    setImagePreview(product.image);
+    setShowEditProduct(true);
+    setShowAddProduct(false);
+  };
+
+  const handleEditProduct = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem('adminToken');
+      const response = await axios.put(
+        `http://localhost:5000/api/products/${editingProduct.id}`,
         {
           name: formData.name,
           category: formData.category,
           price: parseFloat(formData.price),
-          image: formData.image,
+          image: formData.image || editingProduct.image,
           description: formData.description,
           stock: parseInt(formData.stock)
         },
@@ -127,22 +315,25 @@ const AdminDashboard = () => {
       );
 
       if (response.data.success) {
-        setMessage('✅ Product added successfully!');
+        setMessage('✅ Product updated successfully!');
         setMessageType('success');
+        setShowEditProduct(false);
+        setEditingProduct(null);
         setFormData({
           name: '',
-          category: 'HANDBAGS',
+          category: categories.length > 0 ? categories[0].name : 'HANDBAGS',
           price: '',
           image: '',
           description: '',
-          stock: ''
+          stock: '',
+          imageFile: null
         });
-        setShowAddProduct(false);
+        setImagePreview('');
         fetchAllData();
         setTimeout(() => setMessage(''), 3000);
       }
     } catch (error) {
-      setMessage('❌ Failed to add product');
+      setMessage('❌ Failed to update product');
       setMessageType('error');
       setTimeout(() => setMessage(''), 3000);
     }
@@ -307,10 +498,89 @@ const AdminDashboard = () => {
         {/* USERS TAB */}
         {activeTab === 'users' && (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
               <h1>All Users</h1>
-              <span style={{ color: '#7f8c8d' }}>Total: {users.length} users</span>
+              <span style={{ color: '#7f8c8d' }}>Total: {filteredUsers.length} users</span>
             </div>
+
+            <div style={{
+              background: 'white',
+              padding: '20px',
+              borderRadius: '12px',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+              marginBottom: '20px',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '15px',
+              alignItems: 'center'
+            }}>
+              <input
+                type="text"
+                placeholder="🔍 Search users by name, email, phone, city..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: '200px',
+                  padding: '10px 15px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  fontSize: '14px'
+                }}
+              />
+              
+              <select
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+                style={{
+                  padding: '10px 15px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  fontSize: '14px',
+                  background: 'white'
+                }}
+              >
+                <option value="all">All Users</option>
+                <option value="admin">Admins</option>
+                <option value="user">Regular Users</option>
+              </select>
+
+              <label style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '14px',
+                cursor: 'pointer'
+              }}>
+                <input
+                  type="checkbox"
+                  checked={showInactive}
+                  onChange={(e) => setShowInactive(e.target.checked)}
+                />
+                Show Inactive Users (No Orders)
+              </label>
+
+              {(searchTerm || filterType !== 'all' || showInactive) && (
+                <button
+                  onClick={() => {
+                    setSearchTerm('');
+                    setFilterType('all');
+                    setShowInactive(false);
+                  }}
+                  style={{
+                    padding: '8px 20px',
+                    background: '#e2e8f0',
+                    border: 'none',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    fontSize: '14px'
+                  }}
+                >
+                  ✕ Clear Filters
+                </button>
+              )}
+            </div>
+
             <table className="admin-table">
               <thead>
                 <tr>
@@ -320,98 +590,107 @@ const AdminDashboard = () => {
                   <th>Phone</th>
                   <th>City</th>
                   <th>Role</th>
+                  <th>Orders</th>
                   <th>Joined</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {users.map((user) => (
-                  <tr key={user.id}>
-                    <td>#{user.id}</td>
-                    <td>{user.firstName} {user.lastName}</td>
-                    <td>{user.email}</td>
-                    <td>{user.phone}</td>
-                    <td>{user.city}</td>
-                    <td>
-                      <span className={`status-badge ${user.isAdmin ? 'processing' : 'delivered'}`}>
-                        {user.isAdmin ? 'Admin' : 'User'}
-                      </span>
+                {filteredUsers.length === 0 ? (
+                  <tr>
+                    <td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: '#7f8c8d' }}>
+                      No users found matching your criteria
                     </td>
-                    <td>{new Date(user.createdAt).toLocaleDateString()}</td>
                   </tr>
-                ))}
+                ) : (
+                  filteredUsers.map((user) => {
+                    const userOrders = orders.filter(order => order.userId === user.id);
+                    const isInactive = userOrders.length === 0;
+                    
+                    return (
+                      <tr key={user.id} style={isInactive ? { background: '#fef2f2' } : {}}>
+                        <td>#{user.id}</td>
+                        <td>{user.firstName} {user.lastName}</td>
+                        <td>{user.email}</td>
+                        <td>{user.phone}</td>
+                        <td>{user.city}</td>
+                        <td>
+                          <span className={`status-badge ${user.isAdmin ? 'processing' : 'delivered'}`}>
+                            {user.isAdmin ? 'Admin' : 'User'}
+                          </span>
+                        </td>
+                        <td>
+                          <span style={{
+                            padding: '2px 10px',
+                            borderRadius: '12px',
+                            background: userOrders.length > 0 ? '#d1fae5' : '#fee2e2',
+                            color: userOrders.length > 0 ? '#059669' : '#dc2626',
+                            fontSize: '12px'
+                          }}>
+                            {userOrders.length} orders
+                          </span>
+                        </td>
+                        <td>{new Date(user.createdAt).toLocaleDateString()}</td>
+                        <td>
+                          {isInactive && !user.isAdmin && (
+                            <button
+                              onClick={() => handleDeleteUser(user.id)}
+                              style={{
+                                padding: '5px 12px',
+                                background: '#dc2626',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                                fontSize: '12px'
+                              }}
+                              onMouseOver={(e) => e.target.style.background = '#b91c1c'}
+                              onMouseOut={(e) => e.target.style.background = '#dc2626'}
+                            >
+                              🗑️ Delete
+                            </button>
+                          )}
+                          {!isInactive && (
+                            <span style={{ fontSize: '12px', color: '#7f8c8d' }}>
+                              {user.isAdmin ? 'Admin' : 'Has orders'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </>
         )}
 
-        {/* PRODUCTS TAB */}
+        {/* PRODUCTS TAB - WITHOUT ANY CATEGORY DISPLAY */}
         {activeTab === 'products' && (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
               <h1>Manage Products</h1>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button 
-                  className="btn-primary"
-                  onClick={() => setShowAddCategory(!showAddCategory)}
-                >
-                  {showAddCategory ? '✕ Cancel' : '+ Add Category'}
-                </button>
-                <button 
-                  className="btn-primary"
-                  onClick={() => {
-                    setShowAddProduct(!showAddProduct);
-                    setShowAddCategory(false);
-                    setFormData({
-                      name: '',
-                      category: categories[0] || 'HANDBAGS',
-                      price: '',
-                      image: '',
-                      description: '',
-                      stock: ''
-                    });
-                  }}
-                >
-                  {showAddProduct ? '✕ Cancel' : '+ Add Product'}
-                </button>
-              </div>
+              <button 
+                className="btn-primary"
+                onClick={() => {
+                  setShowAddProduct(!showAddProduct);
+                  setShowEditProduct(false);
+                  setEditingProduct(null);
+                  setFormData({
+                    name: '',
+                    category: categories.length > 0 ? categories[0].name : 'HANDBAGS',
+                    price: '',
+                    image: '',
+                    description: '',
+                    stock: '',
+                    imageFile: null
+                  });
+                  setImagePreview('');
+                }}
+              >
+                {showAddProduct ? '✕ Cancel' : '+ Add Product'}
+              </button>
             </div>
-
-            {/* Add Category Form */}
-            {showAddCategory && (
-              <div style={{
-                background: 'white',
-                padding: '25px',
-                borderRadius: '12px',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-                marginBottom: '30px'
-              }}>
-                <h3 style={{ marginBottom: '20px', color: '#2c3e50' }}>Add New Category</h3>
-                <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-                  <input
-                    type="text"
-                    placeholder="Enter category name (e.g., SHOES)"
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    style={{
-                      flex: 1,
-                      padding: '12px',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                  />
-                  <button 
-                    onClick={handleAddCategory}
-                    className="btn-primary"
-                  >
-                    Add Category
-                  </button>
-                </div>
-                <div style={{ marginTop: '15px' }}>
-                  <small style={{ color: '#7f8c8d' }}>Current Categories: {categories.join(', ')}</small>
-                </div>
-              </div>
-            )}
 
             {/* Add Product Form */}
             {showAddProduct && (
@@ -423,8 +702,8 @@ const AdminDashboard = () => {
                 marginBottom: '30px'
               }}>
                 <h3 style={{ marginBottom: '20px', color: '#2c3e50' }}>Add New Product</h3>
-                <form onSubmit={handleAddProduct} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
-                  <div className="form-group">
+                <form onSubmit={handleAddProduct} encType="multipart/form-data" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                     <label>Product Name *</label>
                     <input
                       type="text"
@@ -444,7 +723,7 @@ const AdminDashboard = () => {
                       required
                     >
                       {categories.map(cat => (
-                        <option key={cat} value={cat}>{cat}</option>
+                        <option key={cat.id} value={cat.name}>{cat.name}</option>
                       ))}
                     </select>
                   </div>
@@ -471,14 +750,44 @@ const AdminDashboard = () => {
                     />
                   </div>
                   <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                    <label>Image URL *</label>
+                    <label>Upload Product Image</label>
+                    <input
+                      type="file"
+                      name="imageFile"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      style={{
+                        width: '100%',
+                        padding: '10px',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '8px',
+                        fontSize: '14px'
+                      }}
+                    />
+                    {imagePreview && (
+                      <div style={{ marginTop: '10px' }}>
+                        <img 
+                          src={imagePreview} 
+                          alt="Preview" 
+                          style={{ 
+                            width: '100px', 
+                            height: '100px', 
+                            objectFit: 'cover', 
+                            borderRadius: '8px' 
+                          }} 
+                        />
+                      </div>
+                    )}
+                    <small style={{ color: '#7f8c8d' }}>Max 5MB. JPEG, PNG, WebP allowed.</small>
+                  </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                    <label>Or Enter Image URL</label>
                     <input
                       type="text"
                       name="image"
-                      placeholder="Enter image URL"
+                      placeholder="Or enter image URL"
                       value={formData.image}
                       onChange={handleInputChange}
-                      required
                     />
                   </div>
                   <div className="form-group" style={{ gridColumn: '1 / -1' }}>
@@ -508,6 +817,136 @@ const AdminDashboard = () => {
                   >
                     ➕ Add Product
                   </button>
+                </form>
+              </div>
+            )}
+
+            {/* Edit Product Form */}
+            {showEditProduct && editingProduct && (
+              <div style={{
+                background: 'white',
+                padding: '25px',
+                borderRadius: '12px',
+                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+                marginBottom: '30px',
+                border: '2px solid #ff6b6b'
+              }}>
+                <h3 style={{ marginBottom: '20px', color: '#2c3e50' }}>✏️ Edit Product</h3>
+                <form onSubmit={handleEditProduct} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                    <label>Product Name *</label>
+                    <input
+                      type="text"
+                      name="name"
+                      placeholder="Enter product name"
+                      value={formData.name}
+                      onChange={handleInputChange}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Category *</label>
+                    <select
+                      name="category"
+                      value={formData.category}
+                      onChange={handleInputChange}
+                      required
+                    >
+                      {categories.map(cat => (
+                        <option key={cat.id} value={cat.name}>{cat.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Price (Rs.) *</label>
+                    <input
+                      type="number"
+                      name="price"
+                      placeholder="Enter price"
+                      value={formData.price}
+                      onChange={handleInputChange}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Stock *</label>
+                    <input
+                      type="number"
+                      name="stock"
+                      placeholder="Enter stock quantity"
+                      value={formData.stock}
+                      onChange={handleInputChange}
+                      required
+                    />
+                  </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                    <label>Image URL</label>
+                    <input
+                      type="text"
+                      name="image"
+                      placeholder="Enter image URL"
+                      value={formData.image}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                    <label>Description *</label>
+                    <textarea
+                      name="description"
+                      placeholder="Enter product description"
+                      value={formData.description}
+                      onChange={handleInputChange}
+                      rows="3"
+                      required
+                      style={{
+                        width: '100%',
+                        padding: '12px',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '8px',
+                        fontSize: '14px',
+                        fontFamily: 'inherit',
+                        resize: 'vertical'
+                      }}
+                    />
+                  </div>
+                  <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '10px' }}>
+                    <button 
+                      type="submit" 
+                      className="btn-primary"
+                      style={{ flex: 1 }}
+                    >
+                      💾 Update Product
+                    </button>
+                    <button 
+                      type="button" 
+                      className="btn-secondary"
+                      onClick={() => {
+                        setShowEditProduct(false);
+                        setEditingProduct(null);
+                        setFormData({
+                          name: '',
+                          category: categories.length > 0 ? categories[0].name : 'HANDBAGS',
+                          price: '',
+                          image: '',
+                          description: '',
+                          stock: '',
+                          imageFile: null
+                        });
+                        setImagePreview('');
+                      }}
+                      style={{
+                        padding: '10px 25px',
+                        background: '#e2e8f0',
+                        color: '#2c3e50',
+                        border: 'none',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        fontSize: '16px'
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </form>
               </div>
             )}
@@ -545,6 +984,9 @@ const AdminDashboard = () => {
                           src={product.image} 
                           alt={product.name} 
                           style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '8px' }}
+                          onError={(e) => {
+                            e.target.src = 'https://via.placeholder.com/50';
+                          }}
                         />
                       </td>
                       <td style={{ fontWeight: '500' }}>{product.name}</td>
@@ -561,24 +1003,42 @@ const AdminDashboard = () => {
                         </span>
                       </td>
                       <td>
-                        <button 
-                          className="btn-danger"
-                          onClick={() => handleDeleteProduct(product.id)}
-                          style={{
-                            padding: '6px 18px',
-                            background: '#dc2626',
-                            color: 'white',
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            fontSize: '13px',
-                            transition: 'all 0.3s'
-                          }}
-                          onMouseOver={(e) => e.target.style.background = '#b91c1c'}
-                          onMouseOut={(e) => e.target.style.background = '#dc2626'}
-                        >
-                          🗑️ Delete
-                        </button>
+                        <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                          <button 
+                            className="btn-edit"
+                            onClick={() => handleEditClick(product)}
+                            style={{
+                              padding: '6px 18px',
+                              background: '#3b82f6',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '13px'
+                            }}
+                            onMouseOver={(e) => e.target.style.background = '#2563eb'}
+                            onMouseOut={(e) => e.target.style.background = '#3b82f6'}
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button 
+                            className="btn-danger"
+                            onClick={() => handleDeleteProduct(product.id)}
+                            style={{
+                              padding: '6px 18px',
+                              background: '#dc2626',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '13px'
+                            }}
+                            onMouseOver={(e) => e.target.style.background = '#b91c1c'}
+                            onMouseOut={(e) => e.target.style.background = '#dc2626'}
+                          >
+                            🗑️ Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

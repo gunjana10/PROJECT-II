@@ -12,7 +12,7 @@ const Product = sequelize.define('Product', {
         allowNull: false
     },
     category: {
-        type: DataTypes.ENUM('HANDBAGS', 'WATCHES', 'GLASSES'),
+        type: DataTypes.STRING(50),  // ✅ Changed from ENUM to STRING
         allowNull: false
     },
     price: {

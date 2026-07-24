@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
-
+import { initiateKhaltiPayment } from '../services/api';
 const Cart = ({ cart, setCart, isLoggedIn }) => {
   const [loading, setLoading] = useState(false);
   const [shippingAddress, setShippingAddress] = useState({
@@ -107,6 +107,70 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
     }
   };
 
+  // Pay with Khalti
+  const handlePayWithKhalti = async () => {
+    if (!isLoggedIn) {
+        setError('Please login first!');
+        navigate('/login');
+        return;
+    }
+
+    if (cart.length === 0) {
+        setError('Your cart is empty!');
+        return;
+    }
+
+    if (!shippingAddress.address || !shippingAddress.city || !shippingAddress.phone) {
+        setError('Please fill in all shipping details');
+        return;
+    }
+
+    setLoading(true);
+
+    try {
+        const token = localStorage.getItem('token');
+        
+        // First, create the order
+        const orderItems = cart.map(item => ({
+            product: item.id,
+            quantity: item.quantity || 1,
+            price: item.price
+        }));
+
+        const orderResponse = await axios.post(
+            'http://localhost:5000/api/orders',
+            {
+                items: orderItems,
+                shippingAddress: shippingAddress
+            },
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        if (orderResponse.data.success) {
+            const orderId = orderResponse.data.data.id;
+            
+            // Initiate Khalti payment
+            const paymentResponse = await initiateKhaltiPayment(orderId, token);
+            
+            if (paymentResponse.success && paymentResponse.data.paymentUrl) {
+                // Redirect to Khalti payment page
+                window.location.href = paymentResponse.data.paymentUrl;
+            } else {
+                setError('Failed to initiate payment. Please try again.');
+            }
+        }
+    } catch (error) {
+        console.error('Error processing Khalti payment:', error);
+        setError(error.response?.data?.message || 'Failed to process payment');
+    } finally {
+        setLoading(false);
+    }
+};
+
   // Order Success
   if (orderPlaced) {
     return (
@@ -126,7 +190,7 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
   }
 
   // Empty Cart
-  if (cart.length === 0) {
+  if (cart.length === 0 && !orderPlaced) {
     return (
       <div className="page-container">
         <div className="empty-cart-container">
@@ -253,13 +317,46 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
                     </div>
                   </div>
 
+                  {/* Place Order Button */}
                   <button 
                     type="submit" 
                     className="place-order-btn"
                     disabled={loading}
                   >
-                    {loading ? 'Placing Order...' : `Place Order (Rs. ${total.toLocaleString()})`}
+                    {loading ? 'Placing Order...' : `📦 Place Order (Rs. ${total.toLocaleString()})`}
                   </button>
+
+                  {/* Pay with Khalti Button */}
+                  <button
+                    type="button"
+                    className="pay-with-khalti-btn"
+                    onClick={handlePayWithKhalti}
+                    disabled={loading}
+                    style={{
+                      width: '100%',
+                      background: '#5C2D91',
+                      color: 'white',
+                      border: 'none',
+                      padding: '14px',
+                      borderRadius: '8px',
+                      fontSize: '16px',
+                      fontWeight: '600',
+                      cursor: loading ? 'not-allowed' : 'pointer',
+                      transition: 'all 0.3s',
+                      marginTop: '10px',
+                      opacity: loading ? 0.6 : 1
+                    }}
+                    onMouseOver={(e) => {
+                      if (!loading) e.target.style.background = '#4a2374';
+                    }}
+                    onMouseOut={(e) => {
+                      if (!loading) e.target.style.background = '#5C2D91';
+                    }}
+                  >
+                    {loading ? 'Processing...' : '💳 Pay with Khalti'}
+                  </button>
+
+                  
                 </form>
               )}
             </div>

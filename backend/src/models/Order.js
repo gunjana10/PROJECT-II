@@ -1,6 +1,5 @@
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../config/database');
-const User = require('./User');
 
 const Order = sequelize.define('Order', {
     id: {
@@ -37,15 +36,45 @@ const Order = sequelize.define('Order', {
     timestamps: true
 });
 
-// ✅ CORRECT ASSOCIATIONS WITH ALIASES
-Order.belongsTo(User, { 
-    foreignKey: 'userId', 
-    as: 'User' 
+// ✅ ADD ASSOCIATIONS HERE
+const User = require('./User');
+const OrderItem = require('./OrderItem');
+const Product = require('./Product');
+
+// Order belongs to User
+Order.belongsTo(User, {
+    foreignKey: 'userId',
+    as: 'User'
 });
 
-User.hasMany(Order, { 
-    foreignKey: 'userId', 
-    as: 'Orders' 
+// User has many Orders
+User.hasMany(Order, {
+    foreignKey: 'userId',
+    as: 'Orders'
+});
+
+// Order has many OrderItems
+Order.hasMany(OrderItem, {
+    foreignKey: 'orderId',
+    as: 'OrderItems'
+});
+
+// OrderItem belongs to Order (this was missing!)
+OrderItem.belongsTo(Order, {
+    foreignKey: 'orderId',
+    as: 'Order'
+});
+
+// OrderItem belongs to Product
+OrderItem.belongsTo(Product, {
+    foreignKey: 'productId',
+    as: 'Product'
+});
+
+// Product has many OrderItems
+Product.hasMany(OrderItem, {
+    foreignKey: 'productId',
+    as: 'OrderItems'
 });
 
 module.exports = Order;
