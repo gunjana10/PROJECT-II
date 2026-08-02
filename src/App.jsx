@@ -12,6 +12,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Products from './pages/Products';
+import ProductDetail from './pages/ProductDetail';
 import Cart from './pages/Cart';
 import Orders from './pages/Orders';
 import AdminDashboard from './pages/AdminDashboard';
@@ -147,6 +148,9 @@ function App() {
             searchResults={searchResults}
             clearSearch={clearSearch}
           />
+        } />
+        <Route path="/products/:id" element={
+          <ProductDetail addToCart={addToCart} />
         } />
         <Route path="/login" element={
           <Login 

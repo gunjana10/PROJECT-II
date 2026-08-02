@@ -13,6 +13,16 @@ export const getProducts = async () => {
     }
 };
 
+export const getProductById = async (id) => {
+    try {
+        const response = await axios.get(`${API_URL}/products/${id}`);
+        return response.data.data;
+    } catch (error) {
+        console.error('Error fetching product:', error);
+        throw error;
+    }
+};
+
 export const searchProducts = async (query) => {
     try {
         const response = await axios.get(`${API_URL}/products?search=${query}`);

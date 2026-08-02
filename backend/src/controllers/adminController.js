@@ -3,13 +3,16 @@ const Order = require('../models/Order');
 const OrderItem = require('../models/OrderItem');
 const Product = require('../models/Product');
 
+// =============================================
+// GET DASHBOARD STATS
+// =============================================
 exports.getStats = async (req, res) => {
     try {
         const totalUsers = await User.count();
         const totalOrders = await Order.count();
         const totalProducts = await Product.count();
         
-        // ✅ FIX: Calculate total revenue correctly
+        // Calculate total revenue
         const orders = await Order.findAll();
         let totalRevenue = 0;
         
@@ -47,6 +50,9 @@ exports.getStats = async (req, res) => {
     }
 };
 
+// =============================================
+// GET ALL USERS
+// =============================================
 exports.getUsers = async (req, res) => {
     try {
         const users = await User.findAll({
@@ -67,6 +73,57 @@ exports.getUsers = async (req, res) => {
     }
 };
 
+// =============================================
+// DELETE USER
+// =============================================
+exports.deleteUser = async (req, res) => {
+    try {
+        const userId = req.params.id;
+        
+        // Check if user exists
+        const user = await User.findByPk(userId);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: 'User not found'
+            });
+        }
+
+        // Prevent deleting admin users
+        if (user.isAdmin) {
+            return res.status(403).json({
+                success: false,
+                message: 'Cannot delete admin users'
+            });
+        }
+
+        // Check if user has orders
+        const orderCount = await Order.count({ where: { userId: userId } });
+        if (orderCount > 0) {
+            // Delete orders (will cascade to order_items)
+            await Order.destroy({ where: { userId: userId } });
+        }
+
+        // Finally delete the user
+        await user.destroy();
+
+        res.status(200).json({
+            success: true,
+            message: 'User deleted successfully'
+        });
+
+    } catch (error) {
+        console.error('Delete user error:', error);
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// =============================================
+// GET ALL ORDERS
+// =============================================
 exports.getAllOrders = async (req, res) => {
     try {
         const orders = await Order.findAll({
@@ -105,6 +162,9 @@ exports.getAllOrders = async (req, res) => {
     }
 };
 
+// =============================================
+// UPDATE ORDER STATUS
+// =============================================
 exports.updateOrderStatus = async (req, res) => {
     try {
         const { status } = req.body;

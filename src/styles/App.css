@@ -1963,7 +1963,8 @@ body {
   .products-grid,
   .footer-grid,
   .stats-grid,
-  .profile-grid {
+  .profile-grid,
+  .product-detail-grid {
     grid-template-columns: 1fr;
   }
 

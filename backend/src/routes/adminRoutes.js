@@ -6,20 +6,28 @@ const {
     getStats,
     getUsers,
     getAllOrders,
-    updateOrderStatus
+    updateOrderStatus,
+    deleteUser
 } = require('../controllers/adminController');
 
 // All routes require authentication and admin role
 router.use(protect);
 router.use(admin);
 
-// Stats
+// =============================================
+// STATS ROUTES
+// =============================================
 router.get('/stats', getStats);
 
-// Users
+// =============================================
+// USERS ROUTES
+// =============================================
 router.get('/users', getUsers);
+router.delete('/users/:id', deleteUser);
 
-// Orders
+// =============================================
+// ORDERS ROUTES
+// =============================================
 router.get('/orders', getAllOrders);
 router.put('/orders/:id', updateOrderStatus);
 

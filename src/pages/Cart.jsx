@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { initiateKhaltiPayment } from '../services/api';
+
 const Cart = ({ cart, setCart, isLoggedIn }) => {
   const [loading, setLoading] = useState(false);
   const [shippingAddress, setShippingAddress] = useState({
@@ -9,6 +10,7 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
     city: '',
     phone: ''
   });
+  const [paymentMethod, setPaymentMethod] = useState('cod'); // 'cod' or 'khalti'
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [orderId, setOrderId] = useState('');
   const [error, setError] = useState('');
@@ -41,6 +43,11 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
       ...shippingAddress,
       [e.target.name]: e.target.value
     });
+  };
+
+  const handlePaymentMethodChange = (method) => {
+    setPaymentMethod(method);
+    setError('');
   };
 
   const placeOrder = async (e) => {
@@ -76,13 +83,18 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
         price: item.price
       }));
 
-      console.log('📦 Order Data:', { items: orderItems, shippingAddress });
+      console.log('📦 Order Data:', { 
+        items: orderItems, 
+        shippingAddress,
+        paymentMethod 
+      });
 
       const response = await axios.post(
         'http://localhost:5000/api/orders',
         {
           items: orderItems,
-          shippingAddress: shippingAddress
+          shippingAddress: shippingAddress,
+          paymentMethod: paymentMethod.toUpperCase() // ✅ FIXED: Convert to uppercase
         },
         {
           headers: {
@@ -126,11 +138,11 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
     }
 
     setLoading(true);
+    setError('');
 
     try {
         const token = localStorage.getItem('token');
         
-        // First, create the order
         const orderItems = cart.map(item => ({
             product: item.id,
             quantity: item.quantity || 1,
@@ -141,7 +153,8 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
             'http://localhost:5000/api/orders',
             {
                 items: orderItems,
-                shippingAddress: shippingAddress
+                shippingAddress: shippingAddress,
+                paymentMethod: 'KHALTI' // ✅ FIXED: Use uppercase
             },
             {
                 headers: {
@@ -153,11 +166,9 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
         if (orderResponse.data.success) {
             const orderId = orderResponse.data.data.id;
             
-            // Initiate Khalti payment
             const paymentResponse = await initiateKhaltiPayment(orderId, token);
             
             if (paymentResponse.success && paymentResponse.data.paymentUrl) {
-                // Redirect to Khalti payment page
                 window.location.href = paymentResponse.data.paymentUrl;
             } else {
                 setError('Failed to initiate payment. Please try again.');
@@ -169,7 +180,7 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
     } finally {
         setLoading(false);
     }
-};
+  };
 
   // Order Success
   if (orderPlaced) {
@@ -301,6 +312,45 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
                     />
                   </div>
 
+                  <div className="payment-method-section">
+                    <h4>Payment Method</h4>
+                    <div className="payment-options">
+                      <label className={`payment-option ${paymentMethod === 'cod' ? 'selected' : ''}`}>
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value="cod"
+                          checked={paymentMethod === 'cod'}
+                          onChange={() => handlePaymentMethodChange('cod')}
+                        />
+                        <div className="payment-option-content">
+                          <span className="payment-icon">💵</span>
+                          <div>
+                            <strong>Cash on Delivery</strong>
+                            <p>Pay when you receive your order</p>
+                          </div>
+                        </div>
+                      </label>
+
+                      <label className={`payment-option ${paymentMethod === 'khalti' ? 'selected' : ''}`}>
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value="khalti"
+                          checked={paymentMethod === 'khalti'}
+                          onChange={() => handlePaymentMethodChange('khalti')}
+                        />
+                        <div className="payment-option-content">
+                          <span className="payment-icon">💳</span>
+                          <div>
+                            <strong>Khalti</strong>
+                            <p>Pay securely with Khalti wallet</p>
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
                   <div className="order-summary">
                     <h4>Order Summary</h4>
                     <div className="summary-row">
@@ -311,58 +361,214 @@ const Cart = ({ cart, setCart, isLoggedIn }) => {
                       <span>Delivery:</span>
                       <span>Free</span>
                     </div>
+                    <div className="summary-row">
+                      <span>Payment Method:</span>
+                      <span style={{ textTransform: 'capitalize' }}>
+                        {paymentMethod === 'cod' ? 'Cash on Delivery' : 'Khalti'}
+                      </span>
+                    </div>
                     <div className="summary-row total-row">
                       <span>Total:</span>
                       <span>Rs. {total.toLocaleString()}</span>
                     </div>
                   </div>
 
-                  {/* Place Order Button */}
-                  <button 
-                    type="submit" 
-                    className="place-order-btn"
-                    disabled={loading}
-                  >
-                    {loading ? 'Placing Order...' : `📦 Place Order (Rs. ${total.toLocaleString()})`}
-                  </button>
+                  {paymentMethod === 'cod' ? (
+                    <button 
+                      type="submit" 
+                      className="place-order-btn"
+                      disabled={loading}
+                    >
+                      {loading ? 'Placing Order...' : `📦 Place Order (Rs. ${total.toLocaleString()})`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="pay-with-khalti-btn"
+                      onClick={handlePayWithKhalti}
+                      disabled={loading}
+                      style={{
+                        width: '100%',
+                        background: '#5C2D91',
+                        color: 'white',
+                        border: 'none',
+                        padding: '14px',
+                        borderRadius: '8px',
+                        fontSize: '16px',
+                        fontWeight: '600',
+                        cursor: loading ? 'not-allowed' : 'pointer',
+                        transition: 'all 0.3s',
+                        marginTop: '10px',
+                        opacity: loading ? 0.6 : 1
+                      }}
+                      onMouseOver={(e) => {
+                        if (!loading) e.target.style.background = '#4a2374';
+                      }}
+                      onMouseOut={(e) => {
+                        if (!loading) e.target.style.background = '#5C2D91';
+                      }}
+                    >
+                      {loading ? 'Processing...' : `💳 Pay with Khalti (Rs. ${total.toLocaleString()})`}
+                    </button>
+                  )}
 
-                  {/* Pay with Khalti Button */}
-                  <button
-                    type="button"
-                    className="pay-with-khalti-btn"
-                    onClick={handlePayWithKhalti}
-                    disabled={loading}
-                    style={{
-                      width: '100%',
-                      background: '#5C2D91',
-                      color: 'white',
-                      border: 'none',
-                      padding: '14px',
-                      borderRadius: '8px',
-                      fontSize: '16px',
-                      fontWeight: '600',
-                      cursor: loading ? 'not-allowed' : 'pointer',
-                      transition: 'all 0.3s',
-                      marginTop: '10px',
-                      opacity: loading ? 0.6 : 1
-                    }}
-                    onMouseOver={(e) => {
-                      if (!loading) e.target.style.background = '#4a2374';
-                    }}
-                    onMouseOut={(e) => {
-                      if (!loading) e.target.style.background = '#5C2D91';
-                    }}
-                  >
-                    {loading ? 'Processing...' : '💳 Pay with Khalti'}
-                  </button>
-
-                  
+                  <div className="payment-info" style={{
+                    marginTop: '10px',
+                    padding: '10px',
+                    background: '#f8f9fa',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    color: '#6c757d',
+                    textAlign: 'center'
+                  }}>
+                    {paymentMethod === 'cod' ? (
+                      <span>🛡️ You'll pay when your order arrives</span>
+                    ) : (
+                      <span>🔒 Secure payment via Khalti wallet</span>
+                    )}
+                  </div>
                 </form>
               )}
             </div>
           </div>
         </div>
       </div>
+
+      <style jsx>{`
+        .payment-method-section {
+          margin: 20px 0;
+          padding: 15px;
+          background: #f8f9fa;
+          border-radius: 8px;
+        }
+
+        .payment-method-section h4 {
+          margin-bottom: 15px;
+          color: #2c3e50;
+        }
+
+        .payment-options {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .payment-option {
+          display: block;
+          padding: 12px 15px;
+          background: white;
+          border: 2px solid #e2e8f0;
+          border-radius: 8px;
+          cursor: pointer;
+          transition: all 0.3s;
+        }
+
+        .payment-option:hover {
+          border-color: #5C2D91;
+          background: #f8f5ff;
+        }
+
+        .payment-option.selected {
+          border-color: #5C2D91;
+          background: #f3edff;
+          box-shadow: 0 0 0 3px rgba(92, 45, 145, 0.1);
+        }
+
+        .payment-option input[type="radio"] {
+          display: none;
+        }
+
+        .payment-option-content {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .payment-icon {
+          font-size: 24px;
+        }
+
+        .payment-option-content strong {
+          display: block;
+          color: #2c3e50;
+          margin-bottom: 2px;
+        }
+
+        .payment-option-content p {
+          margin: 0;
+          font-size: 12px;
+          color: #7f8c8d;
+        }
+
+        .place-order-btn {
+          width: 100%;
+          background: #2c3e50;
+          color: white;
+          border: none;
+          padding: 14px;
+          border-radius: 8px;
+          font-size: 16px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.3s;
+          margin-top: 10px;
+        }
+
+        .place-order-btn:hover:not(:disabled) {
+          background: #1a252f;
+          transform: translateY(-2px);
+        }
+
+        .place-order-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .pay-with-khalti-btn {
+          width: 100%;
+          background: #5C2D91;
+          color: white;
+          border: none;
+          padding: 14px;
+          border-radius: 8px;
+          font-size: 16px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.3s;
+          margin-top: 10px;
+        }
+
+        .pay-with-khalti-btn:hover:not(:disabled) {
+          background: #4a2374;
+          transform: translateY(-2px);
+        }
+
+        .pay-with-khalti-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .payment-info {
+          margin-top: 10px;
+          padding: 10px;
+          background: #f8f9fa;
+          border-radius: 8px;
+          font-size: 12px;
+          color: #6c757d;
+          text-align: center;
+        }
+
+        @media (max-width: 768px) {
+          .payment-option-content {
+            flex-direction: row;
+            align-items: center;
+          }
+          
+          .payment-icon {
+            font-size: 20px;
+          }
+        }
+      `}</style>
     </div>
   );
 };

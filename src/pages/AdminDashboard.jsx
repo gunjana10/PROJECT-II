@@ -17,7 +17,7 @@ const AdminDashboard = () => {
   const [editingProduct, setEditingProduct] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
   
-  // ✅ Search and Filter States for Users
+  // Search and Filter States for Users
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [showInactive, setShowInactive] = useState(false);
@@ -34,6 +34,55 @@ const AdminDashboard = () => {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
   const navigate = useNavigate();
+
+  // Define allowed status transitions
+  // Each status can only move forward in the flow
+  const STATUS_TRANSITIONS = {
+    'pending': ['processing', 'cancelled'],
+    'processing': ['shipped', 'cancelled'],
+    'shipped': ['delivered', 'cancelled'],
+    'delivered': [],
+    'cancelled': []
+  };
+
+  // All possible statuses in order
+  const ALL_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+
+  // Check if a status can be selected from current status
+  const isStatusSelectable = (currentStatus, targetStatus) => {
+    if (currentStatus === targetStatus) return false;
+    if (currentStatus === 'delivered' || currentStatus === 'cancelled') return false;
+    return STATUS_TRANSITIONS[currentStatus]?.includes(targetStatus) || false;
+  };
+
+  // Get status display name
+  const getStatusDisplayName = (status) => {
+    return status.charAt(0).toUpperCase() + status.slice(1);
+  };
+
+  // Get status color
+  const getStatusColor = (status) => {
+    const colors = {
+      'pending': '#f59e0b',
+      'processing': '#3b82f6',
+      'shipped': '#8b5cf6',
+      'delivered': '#10b981',
+      'cancelled': '#ef4444'
+    };
+    return colors[status] || '#6b7280';
+  };
+
+  // Get status icon
+  const getStatusIcon = (status) => {
+    const icons = {
+      'pending': '⏳',
+      'processing': '⚙️',
+      'shipped': '🚚',
+      'delivered': '✅',
+      'cancelled': '❌'
+    };
+    return icons[status] || '📦';
+  };
 
   useEffect(() => {
     const token = localStorage.getItem('adminToken');
@@ -358,22 +407,36 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleUpdateOrderStatus = async (orderId, status) => {
+  // Enhanced order status update with validation
+  const handleUpdateOrderStatus = async (orderId, newStatus) => {
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return;
+
+    const currentStatus = order.status;
+
+    // Check if the new status is allowed
+    if (!isStatusSelectable(currentStatus, newStatus)) {
+      setMessage(`❌ Cannot change status from "${getStatusDisplayName(currentStatus)}" to "${getStatusDisplayName(newStatus)}"`);
+      setMessageType('error');
+      setTimeout(() => setMessage(''), 4000);
+      return;
+    }
+
     try {
       const token = localStorage.getItem('adminToken');
       await axios.put(
         `http://localhost:5000/api/admin/orders/${orderId}`,
-        { status },
+        { status: newStatus },
         {
           headers: { Authorization: `Bearer ${token}` }
         }
       );
-      setMessage('✅ Order status updated!');
+      setMessage(`✅ Order status updated from "${getStatusDisplayName(currentStatus)}" to "${getStatusDisplayName(newStatus)}"!`);
       setMessageType('success');
       fetchAllData();
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
-      setMessage('❌ Failed to update order');
+      setMessage('❌ Failed to update order status');
       setMessageType('error');
       setTimeout(() => setMessage(''), 3000);
     }
@@ -483,7 +546,7 @@ const AdminDashboard = () => {
                       <td>Rs. {order.totalAmount?.toLocaleString()}</td>
                       <td>
                         <span className={`status-badge ${order.status}`}>
-                          {order.status}
+                          {getStatusIcon(order.status)} {getStatusDisplayName(order.status)}
                         </span>
                       </td>
                       <td>{new Date(order.createdAt).toLocaleDateString()}</td>
@@ -665,7 +728,7 @@ const AdminDashboard = () => {
           </>
         )}
 
-        {/* PRODUCTS TAB - WITHOUT ANY CATEGORY DISPLAY */}
+        {/* PRODUCTS TAB */}
         {activeTab === 'products' && (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
@@ -1048,13 +1111,14 @@ const AdminDashboard = () => {
           </>
         )}
 
-        {/* ORDERS TAB */}
+        {/* ORDERS TAB - Enhanced with dropdown status management */}
         {activeTab === 'orders' && (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
               <h1>All Orders</h1>
               <span style={{ color: '#7f8c8d' }}>Total: {orders.length} orders</span>
             </div>
+            
             {orders.length === 0 ? (
               <div style={{
                 background: 'white',
@@ -1066,75 +1130,143 @@ const AdminDashboard = () => {
                 <p style={{ fontSize: '18px', color: '#7f8c8d' }}>No orders yet.</p>
               </div>
             ) : (
-              orders.map((order) => (
-                <div key={order.id} style={{
-                  background: 'white',
-                  padding: '20px',
-                  borderRadius: '12px',
-                  boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-                  marginBottom: '15px'
-                }}>
-                  <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '10px',
-                    flexWrap: 'wrap',
-                    gap: '10px'
+              orders.map((order) => {
+                const currentStatus = order.status;
+                const isCompleted = currentStatus === 'delivered' || currentStatus === 'cancelled';
+                
+                return (
+                  <div key={order.id} style={{
+                    background: 'white',
+                    padding: '20px',
+                    borderRadius: '12px',
+                    boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+                    marginBottom: '15px',
+                    borderLeft: `4px solid ${getStatusColor(currentStatus)}`,
+                    opacity: isCompleted ? 0.8 : 1
                   }}>
-                    <div>
-                      <strong>Order #{order.id}</strong>
-                      <span style={{ marginLeft: '15px', color: '#7f8c8d', fontSize: '14px' }}>
-                        {order.User?.firstName} {order.User?.lastName}
-                      </span>
-                    </div>
-                    <div>
-                      <span className={`status-badge ${order.status}`}>
-                        {order.status}
-                      </span>
-                      <span style={{ fontWeight: 'bold', color: '#ff6b6b', marginLeft: '15px' }}>
-                        Rs. {order.totalAmount?.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                  
-                  <div style={{ marginBottom: '10px' }}>
-                    {order.OrderItems?.map((item, index) => (
-                      <div key={index} style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        padding: '5px 0',
-                        borderBottom: '1px solid #f1f3f5',
-                        fontSize: '14px'
-                      }}>
-                        <span>{item.Product?.name}</span>
-                        <span>×{item.quantity} = Rs. {(item.price * item.quantity).toLocaleString()}</span>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '10px',
+                      flexWrap: 'wrap',
+                      gap: '10px'
+                    }}>
+                      <div>
+                        <strong>Order #{order.id}</strong>
+                        <span style={{ marginLeft: '15px', color: '#7f8c8d', fontSize: '14px' }}>
+                          {order.User?.firstName} {order.User?.lastName}
+                        </span>
+                        <span style={{ marginLeft: '15px', fontSize: '12px', color: '#7f8c8d' }}>
+                          {new Date(order.createdAt).toLocaleDateString()}
+                        </span>
                       </div>
-                    ))}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+                        <span className={`status-badge ${order.status}`} style={{
+                          background: getStatusColor(currentStatus),
+                          color: 'white',
+                          padding: '4px 12px',
+                          borderRadius: '20px',
+                          fontSize: '13px'
+                        }}>
+                          {getStatusIcon(currentStatus)} {getStatusDisplayName(currentStatus)}
+                        </span>
+                        <span style={{ fontWeight: 'bold', color: '#ff6b6b', fontSize: '16px' }}>
+                          Rs. {order.totalAmount?.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                    
+                    <div style={{ marginBottom: '10px' }}>
+                      {order.OrderItems?.map((item, index) => (
+                        <div key={index} style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          padding: '5px 0',
+                          borderBottom: '1px solid #f1f3f5',
+                          fontSize: '14px'
+                        }}>
+                          <span>{item.Product?.name}</span>
+                          <span>×{item.quantity} = Rs. {(item.price * item.quantity).toLocaleString()}</span>
+                        </div>
+                      ))}
+                    </div>
+                    
+                    <div style={{ 
+                      display: 'flex', 
+                      justifyContent: 'space-between', 
+                      alignItems: 'center',
+                      marginTop: '10px',
+                      paddingTop: '10px',
+                      borderTop: '1px solid #f1f3f5',
+                      flexWrap: 'wrap',
+                      gap: '10px'
+                    }}>
+                      {/* Status Dropdown with disabled options */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <label style={{ fontSize: '13px', color: '#7f8c8d', fontWeight: '500' }}>
+                          Update Status:
+                        </label>
+                        <select
+                          value={currentStatus}
+                          onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
+                          disabled={isCompleted}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: '6px',
+                            border: `2px solid ${getStatusColor(currentStatus)}`,
+                            cursor: isCompleted ? 'not-allowed' : 'pointer',
+                            fontSize: '13px',
+                            background: 'white',
+                            minWidth: '150px',
+                            opacity: isCompleted ? 0.6 : 1
+                          }}
+                        >
+                          {ALL_STATUSES.map((status) => {
+                            const isSelectable = isStatusSelectable(currentStatus, status);
+                            const isCurrent = status === currentStatus;
+                            
+                            return (
+                              <option 
+                                key={status} 
+                                value={status}
+                                disabled={!isSelectable && !isCurrent}
+                                style={{
+                                  color: isSelectable || isCurrent ? 'black' : '#b0b0b0',
+                                  background: isCurrent ? getStatusColor(status) : 'white',
+                                  padding: '5px'
+                                }}
+                              >
+                                {isCurrent ? '✓ ' : ''}
+                                {getStatusIcon(status)} {getStatusDisplayName(status)}
+                                {!isSelectable && !isCurrent && ' 🔒'}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        
+                        {/* Status info text */}
+                        <span style={{ fontSize: '12px', color: '#7f8c8d' }}>
+                          {isCompleted ? (
+                            '🔒 Status locked'
+                          ) : (
+                            `→ ${ALL_STATUSES.filter(s => isStatusSelectable(currentStatus, s)).map(s => getStatusDisplayName(s)).join(', ') || 'No changes available'}`
+                          )}
+                        </span>
+                      </div>
+                      
+                      {/* Order Info */}
+                      <div style={{ fontSize: '12px', color: '#7f8c8d' }}>
+                        {isCompleted ? (
+                          <span>📦 Order {getStatusDisplayName(currentStatus).toLowerCase()}</span>
+                        ) : (
+                          <span> </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
-                    <select
-                      value={order.status}
-                      onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
-                      className="status-select"
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: '6px',
-                        border: '1px solid #e2e8f0',
-                        cursor: 'pointer',
-                        fontSize: '13px'
-                      }}
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="processing">Processing</option>
-                      <option value="shipped">Shipped</option>
-                      <option value="delivered">Delivered</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </>
         )}
