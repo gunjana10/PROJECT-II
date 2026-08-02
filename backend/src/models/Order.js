@@ -19,6 +19,12 @@ const Order = sequelize.define('Order', {
         type: DataTypes.ENUM('pending', 'processing', 'shipped', 'delivered', 'cancelled'),
         defaultValue: 'pending'
     },
+    // ✅ ADD THIS - Payment Method Field
+    paymentMethod: {
+        type: DataTypes.ENUM('KHALTI', 'CASH', 'COD'),
+        defaultValue: 'COD',
+        allowNull: true
+    },
     shippingAddress: {
         type: DataTypes.TEXT,
         allowNull: false
@@ -59,7 +65,7 @@ Order.hasMany(OrderItem, {
     as: 'OrderItems'
 });
 
-// OrderItem belongs to Order (this was missing!)
+// OrderItem belongs to Order
 OrderItem.belongsTo(Order, {
     foreignKey: 'orderId',
     as: 'Order'

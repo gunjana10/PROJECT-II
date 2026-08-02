@@ -139,6 +139,8 @@ exports.verifyKhaltiPayment = async (req, res) => {
     try {
         const { pidx, orderId } = req.query;
 
+        console.log('🔍 Verify Khalti called with:', { pidx, orderId });
+
         if (!pidx) {
             return res.redirect(`${process.env.KHALTI_WEBSITE_URL}/payment-failure?error=No payment ID received`);
         }
@@ -155,7 +157,7 @@ exports.verifyKhaltiPayment = async (req, res) => {
             }
         );
 
-        console.log('🔍 Khalti Lookup Response:', response.data);
+        console.log('📦 Full Khalti Lookup Response:', JSON.stringify(response.data, null, 2));
 
         const paymentData = response.data;
 
@@ -163,15 +165,34 @@ exports.verifyKhaltiPayment = async (req, res) => {
         const payment = await Payment.findOne({ where: { pidx: pidx } });
 
         if (payment) {
+            // ✅ FIX: Get transaction ID from multiple sources
+            let transactionId = null;
+            
+            // Try different places where Khalti might put the transaction ID
+            if (paymentData.transaction_id) {
+                transactionId = paymentData.transaction_id;
+            } else if (paymentData.data && paymentData.data.transaction_id) {
+                transactionId = paymentData.data.transaction_id;
+            } else if (paymentData.transactionId) {
+                transactionId = paymentData.transactionId;
+            } else if (paymentData.pidx) {
+                // Use pidx as fallback if no transaction ID found
+                transactionId = paymentData.pidx;
+            }
+            
+            console.log('✅ Transaction ID found:', transactionId);
+
             // Update payment status
             payment.status = paymentData.status === 'Completed' ? 'COMPLETE' : 
                             paymentData.status === 'Refunded' ? 'REFUNDED' :
                             paymentData.status === 'Expired' ? 'EXPIRED' :
                             paymentData.status === 'User canceled' ? 'CANCELED' : 'PENDING';
-            payment.transactionId = paymentData.transaction_id;
+            payment.transactionId = transactionId; // ✅ SAVE THE TRANSACTION ID
             payment.paymentDate = new Date();
             payment.khaltiResponse = paymentData;
             await payment.save();
+
+            console.log('💾 Payment saved with transactionId:', payment.transactionId);
 
             // If payment is complete, update order
             if (paymentData.status === 'Completed') {
@@ -231,18 +252,23 @@ exports.getPaymentStatus = async (req, res) => {
             });
         }
 
+        // ✅ Return transaction ID (use transactionId or pidx as fallback)
+        const transactionId = payment.transactionId || payment.pidx || 'N/A';
+
         res.status(200).json({
             success: true,
             data: {
                 status: payment.status,
                 amount: payment.amount,
-                transactionId: payment.transactionId,
+                transactionId: transactionId,
                 paymentDate: payment.paymentDate,
-                pidx: payment.pidx
+                pidx: payment.pidx,
+                paymentMethod: payment.paymentMethod
             }
         });
 
     } catch (error) {
+        console.error('❌ Get payment status error:', error);
         res.status(500).json({
             success: false,
             message: error.message

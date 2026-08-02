@@ -9,7 +9,9 @@ const User = require('../models/User');
 // Create order (Protected)
 router.post('/', protect, async (req, res) => {
     try {
-        const { items, shippingAddress } = req.body;
+        const { items, shippingAddress, paymentMethod } = req.body;
+        
+        console.log('🔴 PAYMENT METHOD RECEIVED:', paymentMethod);
         
         if (!items || items.length === 0) {
             return res.status(400).json({
@@ -49,14 +51,23 @@ router.post('/', protect, async (req, res) => {
             totalAmount += product.price * item.quantity;
         }
         
+        // ✅ FIX: Convert payment method to uppercase
+        const finalPaymentMethod = paymentMethod ? paymentMethod.toUpperCase() : 'COD';
+        
+        console.log('💰 SAVING PAYMENT METHOD:', finalPaymentMethod);
+        
+        // ✅ FIX: Include paymentMethod in order creation
         const order = await Order.create({
             userId: req.user.id,
             totalAmount,
             status: 'pending',
             shippingAddress: shippingAddress.address,
             shippingCity: shippingAddress.city,
-            shippingPhone: shippingAddress.phone
+            shippingPhone: shippingAddress.phone,
+            paymentMethod: finalPaymentMethod // ← THIS IS THE KEY FIX!
         });
+        
+        console.log('✅ ORDER CREATED WITH PAYMENT:', order.paymentMethod);
         
         for (const item of orderItems) {
             await OrderItem.create({
@@ -67,21 +78,20 @@ router.post('/', protect, async (req, res) => {
             });
         }
         
-        // ✅ FIXED: Added 'as' aliases
         const populatedOrder = await Order.findByPk(order.id, {
             include: [
                 { 
                     model: User, 
-                    as: 'User',  // ← IMPORTANT!
+                    as: 'User',
                     attributes: ['firstName', 'lastName', 'email'] 
                 },
                 { 
                     model: OrderItem, 
-                    as: 'OrderItems',  // ← IMPORTANT!
+                    as: 'OrderItems',
                     include: [
                         { 
                             model: Product, 
-                            as: 'Product',  // ← IMPORTANT!
+                            as: 'Product',
                             attributes: ['id', 'name', 'image', 'price'] 
                         }
                     ]
@@ -110,11 +120,11 @@ router.get('/', protect, async (req, res) => {
             include: [
                 { 
                     model: OrderItem, 
-                    as: 'OrderItems',  // ← IMPORTANT!
+                    as: 'OrderItems',
                     include: [
                         { 
                             model: Product, 
-                            as: 'Product',  // ← IMPORTANT!
+                            as: 'Product',
                             attributes: ['id', 'name', 'image', 'price'] 
                         }
                     ]
@@ -135,4 +145,4 @@ router.get('/', protect, async (req, res) => {
     }
 });
 
-module.exports = router;
+module.exports = router; 

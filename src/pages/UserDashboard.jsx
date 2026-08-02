@@ -7,6 +7,7 @@ const UserDashboard = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('profile');
+  const [expandedOrder, setExpandedOrder] = useState(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -50,6 +51,54 @@ const UserDashboard = () => {
   const handleLogout = () => {
     localStorage.clear();
     navigate('/login');
+  };
+
+  const toggleOrderExpand = (orderId) => {
+    setExpandedOrder(expandedOrder === orderId ? null : orderId);
+  };
+
+  // Get payment method info
+  const getPaymentMethodInfo = (method) => {
+    const paymentMethod = method ? method.toUpperCase() : 'COD';
+    
+    const methods = {
+      'KHALTI': {
+        icon: '💳',
+        label: 'Khalti',
+        color: '#5C2D91',
+        bgColor: '#f3edff'
+      },
+      'COD': {
+        icon: '💵',
+        label: 'Cash on Delivery',
+        color: '#10b981',
+        bgColor: '#d1fae5'
+      },
+      'CASH': {
+        icon: '💵',
+        label: 'Cash on Delivery',
+        color: '#10b981',
+        bgColor: '#d1fae5'
+      }
+    };
+    return methods[paymentMethod] || { 
+      icon: '💵', 
+      label: 'Cash on Delivery',
+      color: '#10b981',
+      bgColor: '#d1fae5'
+    };
+  };
+
+  // Get status info
+  const getStatusInfo = (status) => {
+    const statuses = {
+      'pending': { label: 'Pending', color: '#f59e0b', icon: '⏳' },
+      'processing': { label: 'Processing', color: '#3b82f6', icon: '⚙️' },
+      'shipped': { label: 'Shipped', color: '#8b5cf6', icon: '🚚' },
+      'delivered': { label: 'Delivered', color: '#10b981', icon: '✅' },
+      'cancelled': { label: 'Cancelled', color: '#ef4444', icon: '❌' }
+    };
+    return statuses[status] || { label: status || 'N/A', color: '#6b7280', icon: '📦' };
   };
 
   if (loading) {
@@ -251,7 +300,7 @@ const UserDashboard = () => {
         </>
       )}
 
-      {/* ORDERS TAB */}
+      {/* ORDERS TAB - WITH QUANTITY IN TABLE */}
       {activeTab === 'orders' && (
         <div style={{
           background: 'white',
@@ -279,62 +328,175 @@ const UserDashboard = () => {
               </Link>
             </div>
           ) : (
-            orders.map((order) => (
-              <div key={order.id} style={{
-                borderBottom: '1px solid #e2e8f0',
-                padding: '15px 0'
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{
+                width: '100%',
+                borderCollapse: 'collapse'
               }}>
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '10px'
-                }}>
-                  <div>
-                    <span style={{ fontWeight: 'bold', color: '#2c3e50' }}>Order #{order.id}</span>
-                    <span style={{ marginLeft: '15px', color: '#7f8c8d', fontSize: '14px' }}>
-                      {new Date(order.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div>
-                    <span style={{
-                      padding: '4px 12px',
-                      borderRadius: '20px',
-                      fontSize: '12px',
-                      fontWeight: '500',
-                      background: order.status === 'pending' ? '#fef3c7' : 
-                                 order.status === 'delivered' ? '#d1fae5' : '#dbeafe',
-                      color: order.status === 'pending' ? '#d97706' : 
-                             order.status === 'delivered' ? '#059669' : '#2563eb',
-                      marginRight: '15px'
-                    }}>
-                      {order.status}
-                    </span>
-                    <span style={{ fontWeight: 'bold', color: '#ff6b6b' }}>
-                      Rs. {order.totalAmount.toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-                  {order.OrderItems?.map((item, index) => (
-                    <div key={index} style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      background: '#f8fafc',
-                      padding: '8px 15px',
-                      borderRadius: '8px'
-                    }}>
-                      <span>{item.Product?.name}</span>
-                      <span style={{ color: '#7f8c8d' }}>×{item.quantity}</span>
-                      <span style={{ fontWeight: '500', color: '#ff6b6b' }}>
-                        Rs. {item.price?.toLocaleString()}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                    <th style={{ padding: '12px 15px', textAlign: 'left', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Order ID</th>
+                    <th style={{ padding: '12px 15px', textAlign: 'left', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Product</th>
+                    <th style={{ padding: '12px 15px', textAlign: 'left', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Qty</th>
+                    <th style={{ padding: '12px 15px', textAlign: 'left', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Total</th>
+                    <th style={{ padding: '12px 15px', textAlign: 'left', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Payment</th>
+                    <th style={{ padding: '12px 15px', textAlign: 'left', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Status</th>
+                    <th style={{ padding: '12px 15px', textAlign: 'left', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Date</th>
+                    <th style={{ padding: '12px 15px', textAlign: 'center', fontWeight: '600', color: '#475569', fontSize: '14px' }}>Items</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((order) => {
+                    const paymentInfo = getPaymentMethodInfo(order.paymentMethod);
+                    const statusInfo = getStatusInfo(order.status);
+                    const totalItems = order.OrderItems?.reduce((sum, item) => sum + item.quantity, 0) || 0;
+                    const isExpanded = expandedOrder === order.id;
+                    const firstItem = order.OrderItems?.[0];
+                    
+                    return (
+                      <React.Fragment key={order.id}>
+                        <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                          <td style={{ padding: '12px 15px', fontWeight: '600', color: '#1e293b' }}>
+                            #{order.id}
+                          </td>
+                          <td style={{ padding: '12px 15px', color: '#334155' }}>
+                            {firstItem ? (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <img 
+                                  src={firstItem.Product?.image || 'https://via.placeholder.com/40'} 
+                                  alt={firstItem.Product?.name}
+                                  style={{ 
+                                    width: '40px', 
+                                    height: '40px', 
+                                    objectFit: 'cover', 
+                                    borderRadius: '6px' 
+                                  }}
+                                  onError={(e) => {
+                                    e.target.src = 'https://via.placeholder.com/40';
+                                  }}
+                                />
+                                <span>{firstItem.Product?.name || 'Unknown'}</span>
+                                {order.OrderItems?.length > 1 && (
+                                  <span style={{ color: '#94a3b8', fontSize: '12px' }}>
+                                    +{order.OrderItems.length - 1} more
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              'No items'
+                            )}
+                          </td>
+                          <td style={{ padding: '12px 15px', color: '#64748b', fontSize: '14px' }}>
+                            {totalItems}
+                          </td>
+                          <td style={{ padding: '12px 15px', fontWeight: '600', color: '#dc2626' }}>
+                            Rs. {order.totalAmount?.toLocaleString()}
+                          </td>
+                          <td style={{ padding: '12px 15px' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '4px 12px',
+                              borderRadius: '20px',
+                              background: paymentInfo.bgColor,
+                              color: paymentInfo.color,
+                              fontSize: '12px',
+                              fontWeight: '500'
+                            }}>
+                              {paymentInfo.icon} {paymentInfo.label}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 15px' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '4px 12px',
+                              borderRadius: '20px',
+                              background: statusInfo.color,
+                              color: 'white',
+                              fontSize: '12px',
+                              fontWeight: '500'
+                            }}>
+                              {statusInfo.icon} {statusInfo.label}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 15px', color: '#64748b', fontSize: '14px' }}>
+                            {new Date(order.createdAt).toLocaleDateString()}
+                          </td>
+                          <td style={{ padding: '12px 15px', textAlign: 'center' }}>
+                            {order.OrderItems?.length > 0 && (
+                              <button
+                                onClick={() => toggleOrderExpand(order.id)}
+                                style={{
+                                  padding: '4px 12px',
+                                  background: isExpanded ? '#ff6b6b' : '#e2e8f0',
+                                  color: isExpanded ? 'white' : '#2c3e50',
+                                  border: 'none',
+                                  borderRadius: '6px',
+                                  cursor: 'pointer',
+                                  fontSize: '12px'
+                                }}
+                              >
+                                {isExpanded ? '▲ Hide' : '▼ View All'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr>
+                            <td colSpan="8" style={{ padding: '15px 20px', background: '#f8fafc' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                <strong style={{ fontSize: '14px', color: '#2c3e50', marginBottom: '5px' }}>📦 All Items:</strong>
+                                {order.OrderItems?.map((item, index) => (
+                                  <div key={index} style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    padding: '8px 12px',
+                                    background: 'white',
+                                    borderRadius: '6px',
+                                    border: '1px solid #e2e8f0'
+                                  }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                      <img 
+                                        src={item.Product?.image || 'https://via.placeholder.com/40'} 
+                                        alt={item.Product?.name}
+                                        style={{ 
+                                          width: '40px', 
+                                          height: '40px', 
+                                          objectFit: 'cover', 
+                                          borderRadius: '6px' 
+                                        }}
+                                        onError={(e) => {
+                                          e.target.src = 'https://via.placeholder.com/40';
+                                        }}
+                                      />
+                                      <span style={{ fontWeight: '500', color: '#2c3e50' }}>
+                                        {item.Product?.name || 'Unknown Product'}
+                                      </span>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
+                                      <span style={{ color: '#64748b', fontSize: '14px' }}>
+                                        Qty: {item.quantity}
+                                      </span>
+                                      <span style={{ fontWeight: '600', color: '#dc2626' }}>
+                                        Rs. {(item.price * item.quantity).toLocaleString()}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}
@@ -371,4 +533,4 @@ const UserDashboard = () => {
   );
 };
 
-export default UserDashboard; 
+export default UserDashboard;

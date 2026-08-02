@@ -85,7 +85,7 @@ router.post('/', protect, admin, upload.single('imageFile'), async (req, res) =>
         
         let imageUrl = image;
         if (req.file) {
-            imageUrl = `/images/${req.file.filename}`; // ✅ CHANGED THIS
+            imageUrl = `/images/${req.file.filename}`;
         }
         
         if (!imageUrl || imageUrl === '') {
@@ -95,7 +95,7 @@ router.post('/', protect, admin, upload.single('imageFile'), async (req, res) =>
         const product = await Product.create({
             name,
             category,
-            price: parseFloat(price),
+            price: parseFloat(price), // ✅ Parse price
             image: imageUrl,
             description: description || 'No description',
             stock: parseInt(stock) || 10
@@ -114,7 +114,7 @@ router.post('/', protect, admin, upload.single('imageFile'), async (req, res) =>
     }
 });
 
-// Update product (Admin only)
+// ✅ Update product with proper price parsing (Admin only)
 router.put('/:id', protect, admin, async (req, res) => {
     try {
         const product = await Product.findByPk(req.params.id);
@@ -125,13 +125,30 @@ router.put('/:id', protect, admin, async (req, res) => {
             });
         }
         
-        await product.update(req.body);
+        // ✅ Parse the price correctly
+        const { name, category, price, description, stock, image } = req.body;
+        
+        const updateData = {
+            name: name || product.name,
+            category: category || product.category,
+            price: parseFloat(price) || product.price, // ✅ Parse price as float
+            description: description || product.description,
+            stock: parseInt(stock) || product.stock,
+            image: image || product.image
+        };
+        
+        console.log('📦 Updating product with:', updateData);
+        console.log('📦 Price received:', price);
+        console.log('📦 Parsed price:', parseFloat(price));
+        
+        await product.update(updateData);
         
         res.json({
             success: true,
             data: product
         });
     } catch (error) {
+        console.error('Error updating product:', error);
         res.status(500).json({
             success: false,
             message: error.message
@@ -139,7 +156,7 @@ router.put('/:id', protect, admin, async (req, res) => {
     }
 });
 
-// Delete product (Admin only)
+// ❌ Delete product (Admin only) - Better to deactivate instead
 router.delete('/:id', protect, admin, async (req, res) => {
     try {
         const product = await Product.findByPk(req.params.id);
@@ -150,6 +167,20 @@ router.delete('/:id', protect, admin, async (req, res) => {
             });
         }
         
+        // ✅ Check if product has orders before deleting
+        const OrderItem = require('../models/OrderItem');
+        const orderItems = await OrderItem.findAll({
+            where: { productId: req.params.id },
+            limit: 1
+        });
+        
+        if (orderItems.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Cannot delete product - it has been ordered by customers. Deactivate instead.'
+            });
+        }
+        
         await product.destroy();
         
         res.json({
@@ -157,6 +188,7 @@ router.delete('/:id', protect, admin, async (req, res) => {
             message: 'Product deleted successfully'
         });
     } catch (error) {
+        console.error('Error deleting product:', error);
         res.status(500).json({
             success: false,
             message: error.message
